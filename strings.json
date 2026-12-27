@@ -89,7 +89,9 @@
 
     "warning.english": "<p><b>CAUTION</b> Tecendil does not translate. What you typed looks like English. For an accurate transcription, select an English mode.</p>",
     "warning.es": "<p><b>ATENCIÓN</b> Tecendil no traduce. Lo que has escrito parece español. Para una transcripción precisa, selecciona un modo español.</p>",
-    "warning.it": "<p><b>CAUTION</b> Tecendil does not translate. What you typed looks like Spanish. For an accurate transcription, select a Spanish mode.</p>",
+    "warning.it": "<p><b>ATTENZIONE</b> Tecendil non traduce. Quello che hai scritto sembra italiano. Per una trascrizione accurata, seleziona una modalità italiana.</p>",
+    "warning.pt": "<p><b>ATENÇÃO</b> O Tecendil não traduz. O que você escreveu parece português. Para uma transcrição precisa, selecione o modo português.</p>",
+    "warning.eo": "<p><b>ATENTU</b> Tecendil ne tradukas. Tio, kion vi skribis, aspektas kiel Esperanto. Por ĝusta transskribo, elektu la Esperantan modon.</p>",
     "warning.fr": "<p><b>ATTENTION</b> Tecendil ne traduit pas. Ce que vous avez écrit ressemble à du français. Pour une transcription précise, sélectionnez un mode français.</p>",
     "warning.de": "<p><b>ACHTUNG</b> Tecendil übersetzt nicht. Was du geschrieben hast, sieht aus wie Deutsch. Für eine genaue Transkription wähle einen deutschen Modus.</p>",
     "warning.hu": "<p><b>FIGYELEM</b> A Tecendil nem fordít. Amit írtál, az magyarul hangzik. A pontos átíráshoz válassz magyar módot.</p>",
