@@ -2,7 +2,7 @@
 """Build the version of Tengwar Telcontar that tecendil.com uses.
 
 Reads TengwarTelcontar-Book.ttf, the unmodified font, and writes
-TengwarTelcontar-Book-3.ttf and TengwarTelcontar-Book-3.woff2.
+TengwarTelcontar-Book-4.ttf and TengwarTelcontar-Book-4.woff2.
 
 Usage: uv run --with fonttools==4.69.1 --with brotli python build.py [output directory]
 
@@ -12,26 +12,28 @@ This script adds:
 - GPOS: an anchor above each numeral
 - GSUB: the substitution of a mark above by its attachable form after a numeral
 
-The script also adds contextual s-hooks for decorated Tengwar (issue #113).
+The script also adds decorated connections, s-hooks (issue #113),
+a right hook below, and punctuation variants.
 
 The output does not depend on the date of the build. When the font changes,
-change its number (Book-3, Book-3...): browsers cache the fonts.
+change its number (Book-4, Book-5...): browsers cache the fonts.
 """
 
 import copy
 import sys
 from pathlib import Path
 
-from fontTools.otlLib.builder import buildCoverage, buildLookup
+from fontTools.otlLib.builder import buildCoverage, buildLigatureSubstSubtable, buildLookup
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.pointInsidePen import PointInsidePen
+from fontTools.pens.ttGlyphPen import TTGlyphPen
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables import otTables
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "TengwarTelcontar-Book.ttf"
-NAME = "TengwarTelcontar-Book-3"
-VERSION = "Version 0.09; modified 2026-12-27 for Tecendil: numeral marks and decorated s-hooks"
+NAME = "TengwarTelcontar-Book-4"
+VERSION = "Version 0.09; modified 2026-12-27 for Tecendil: numeral marks, joins, hooks and punctuation"
 
 NUMERALS = [
     "tengnum" + n
@@ -136,35 +138,163 @@ marks_above.BaseCoverage.glyphs = order
 marks_above.BaseArray.BaseRecord = [records[g] for g in order]
 marks_above.BaseArray.BaseCount = len(order)
 
-# Lowercase letters have connected alternates. Keep the decorated bases
-# intact (including their mark anchors) and extend the hook back to the ink.
-# Lookup 36 already selects sarince.high and skips intervening marks.
+# Consume selectors in ccmp before the contextual substitutions. Using
+# cmap format 14 here split the hook from its base in WebKit, so the
+# contextual joins and mark positioning never saw the preceding letter.
+sequences = {}
+
+
+def variant(code, glyph, selector=0xFE00):
+    name = f"uni{selector:04X}"
+    if name not in font["glyf"]:
+        install(name, TTGlyphPen(None).glyph(), "zwj", 0)
+        for table in font["cmap"].tables:
+            if table.isUnicode():
+                table.cmap[selector] = name
+    sequences[(font.getBestCmap()[code], name)] = glyph
+
+
+def install(name, glyph, source, advance=None):
+    glyph.recalcBounds(font["glyf"])
+    font["glyf"][name] = glyph
+    font.setGlyphOrder(font["glyf"].glyphOrder)
+    if advance is None:
+        advance = font["hmtx"][source][0]
+    font["hmtx"][name] = (advance, glyph.xMin)
+    classes = font["GDEF"].table.GlyphClassDef.classDefs
+    classes[name] = classes[source]
+
+
+def transform(name, source, point, advance=None):
+    glyph = copy.deepcopy(font["glyf"][source])
+    assert not glyph.isComposite()
+    for i, (x, y) in enumerate(glyph.coordinates):
+        glyph.coordinates[i] = point(x, y)
+    install(name, glyph, source, advance)
+
+
+def inherit_anchors(source, name):
+    # New glyph IDs are appended, so coverage and record order stay aligned.
+    for coverage in font["GDEF"].table.MarkGlyphSetsDef.Coverage:
+        if source in coverage.glyphs:
+            coverage.glyphs.append(name)
+    for lookup in font["GPOS"].table.LookupList.Lookup:
+        for subtable in lookup.SubTable:
+            s = real(subtable)
+            for kind in ("Base", "Mark", "Mark1", "Mark2"):
+                coverage = getattr(s, kind + "Coverage", None)
+                if not coverage or source not in coverage.glyphs:
+                    continue
+                array = getattr(s, kind + "Array")
+                if kind == "Mark1":
+                    kind = "Mark"
+                records = getattr(array, kind + "Record")
+                records.append(copy.deepcopy(records[coverage.glyphs.index(source)]))
+                coverage.glyphs.append(name)
+                setattr(array, kind + "Count", len(records))
+
+
+# Mirror the left hook around its optical centre. Use the curl's anchors
+# so a preceding doubling bar pushes the hook down in Croatian and Slovenian.
+transform("rightHook.norm", "sarincetehta.norm", lambda x, y: (-80 - x, y))
+inherit_anchors("downotehta.norm", "rightHook.norm")
+right_hook = copy.deepcopy(font["glyf"]["downotehta"])
+assert right_hook.components[0].glyphName == "downotehta.norm"
+right_hook.components[0].glyphName = "rightHook.norm"
+install("rightHook", right_hook, "downotehta")
+variant(0xE04B, "rightHook")
+for rule in originals:
+    if "downotehta" in rule.InputCoverage[0].glyphs:
+        rule.InputCoverage[0].glyphs.append("rightHook")
+        lookup = gsub[rule.SubstLookupRecord[0].LookupListIndex]
+        real(lookup.SubTable[0]).mapping["rightHook"] = "rightHook.norm"
+    if "downotehta.norm" in rule.BacktrackCoverage[0].glyphs:
+        rule.BacktrackCoverage[0].glyphs.append("rightHook.norm")
+
+# Rotate around the centre of the writing line and lengthen the single dash.
+width = font["hmtx"]["tenginterrog"][0]
+transform("tenginterrog.inv", "tenginterrog", lambda x, y: (width - x, 894 - y))
+transform("tengtilde.wide", "tengtilde", lambda x, y: (round(1.5 * x), y), 2462)
+variant(0xE066, "tenginterrog.inv")
+variant(0xE069, "tengtilde.wide")
+
+# A lifted hook joins the top of lambe. A swash has a longer, deeper bowl.
+variant(0xE058, "sarince.cross")
+variant(0xE058, "sarince.high", 0xFE01)
+transform("sarince.swash", "sarince", lambda x, y: (round(1.35 * x), round(1.2 * y) if y < 0 else y), 1435)
+variant(0xE058, "sarince.swash", 0xFE02)
+
+
+real(gsub[3].SubTable[0]).ligatures.update(buildLigatureSubstSubtable(sequences).ligatures)
+
+
+def extend(coverage, *names):
+    coverage.glyphs = sorted(set(coverage.glyphs).union(names), key=font.getGlyphID)
+
+
+def substitute(mapping):
+    sub = otTables.SingleSubst()
+    sub.mapping = mapping
+    gsub.append(buildLookup([sub]))
+    return len(gsub) - 1
+
+
+# The original two passes select a left join on the following letter,
+# then a right join on its predecessor. Decorated stems end 128 units higher.
+# Taper the bridge down to the normal joining height, keeping all anchors.
+left = real(gsub[16].SubTable[0])
+right = real(gsub[23].SubTable[0])
+connected = {}
+for base in left.BacktrackCoverage[0].glyphs:
+    if "." in base:
+        continue
+    cap = base.upper()
+    name = cap + ".conr"
+    width = font["hmtx"][cap][0]
+    reach = 320 if cap in ("QUESSE", "UNGWE", "NWALME", "VILYA") else 200
+    pen = TTGlyphPen(None)
+    font["glyf"][cap].draw(pen, font["glyf"])
+    pen.moveTo((width - reach, 1014))
+    pen.qCurveTo((width - 55, 1014), (width - 35, 886), (width + 108, 886))
+    pen.lineTo((width + 108, 756))
+    pen.qCurveTo((width - 35, 756), (width - 55, 884), (width - reach, 884))
+    pen.closePath()
+    install(name, pen.glyph(), cap, width + 100)
+    inherit_anchors(cap, name)
+    connected[cap] = name
+extend(left.BacktrackCoverage[0], *connected)
+extend(right.InputCoverage[0], *connected)
+real(gsub[24].SubTable[0]).mapping.update(connected)
+
+# Use the same base forms as ordinary hooks. A lifted hook must leave
+# lambe.conr intact instead of switching it to the low lambe.conrbot.
+extend(real(gsub[23].SubTable[1]).LookAheadCoverage[0],
+       "sarince.cross", "sarince.swash", "sarince.high")
+for subtable in gsub[32].SubTable:
+    extend(real(subtable).LookAheadCoverage[-1], "sarince.cross", "sarince.swash")
+
+# For an explicit lifted hook, retain the upper join when one exists.
+# Otherwise use the same baseline connection as an ordinary s-hook.
+low = copy.deepcopy(real(gsub[32].SubTable[0]))
+low.InputCoverage[0].glyphs = [
+    g for g in low.InputCoverage[0].glyphs if ".conr" not in g and ".conb" not in g
+]
+low.LookAheadCoverage[0].glyphs = ["sarince.high"]
+gsub[32].SubTable.append(low)
+gsub[32].SubTableCount += 1
+
 hooks = gsub[36]
 template = hooks.SubTable[0]
 assert template.InputCoverage[0].glyphs == ["sarince"]
 assert hooks.LookupFlag == 8  # IgnoreMarks
 
 
-def add_hook(name, bases, source="sarince", reach=0, dy=0, dx=0):
-    glyph = copy.deepcopy(font["glyf"][source])
-    for i, (x, y) in enumerate(glyph.coordinates):
-        # Move only the straight entry stroke, leaving the bowl unchanged.
-        glyph.coordinates[i] = (x + dx - (reach if x <= 50 else 0), y + dy)
-    glyph.recalcBounds(font["glyf"])
-    font["glyf"][name] = glyph
-    font.setGlyphOrder(font["glyf"].glyphOrder)
-    font["hmtx"][name] = (font["hmtx"][source][0] + dx, glyph.xMin)
-    classes = font["GDEF"].table.GlyphClassDef.classDefs
-    classes[name] = classes[source]
-
-    substitution = otTables.SingleSubst()
-    substitution.mapping = {"sarince": name}
-    index = len(gsub)
-    gsub.append(buildLookup([substitution]))
-    # Backtrack coverage is ordered from the hook towards the base.
+def hook_rule(bases, mapping):
+    index = substitute(mapping)
     for joiner in (False, True):
         rule = copy.deepcopy(template)
         rule.BacktrackCoverage[0].glyphs = sorted(bases.split(), key=font.getGlyphID)
+        rule.InputCoverage[0].glyphs = sorted(mapping, key=font.getGlyphID)
         if joiner:
             zwj = buildCoverage(["zwj"], font.getReverseGlyphMap())
             rule.BacktrackCoverage.insert(0, zwj)
@@ -173,19 +303,61 @@ def add_hook(name, bases, source="sarince", reach=0, dy=0, dx=0):
         hooks.SubTable.append(rule)
 
 
-add_hook("sarince.bow", "TINCO ANDO THUULE ANTO NUUMEN OORE EXTTHUULE EXTANTO", reach=570)
-add_hook(
-    "sarince.bar", "PARMA UMBAR FORMEN AMPA MALTA VALA EXTFORMEN EXTAMPA SHORTCARR",
-    reach=360,
-)
-add_hook("sarince.stem", "HARMA HWESTA ANCA UNQUE NOLDO NWALME ANNA VILYA", reach=255)
-add_hook("sarince.short", "LAMBE HYARMEN YANTA", reach=170)
-add_hook("sarince.highStem", "CALMA ANGA CONNCARR", "sarince.high", reach=200, dy=128)
-add_hook(
-    "sarince.capHigh", "QUESSE UNGWE ALDA UURE",
-    "sarince.high", reach=380, dy=128,
-)
-add_hook("sarince.capR", "ROOMEN ARDA", "sarince.roomen", dx=-160, dy=-40)
+hook_rule(" ".join(template.BacktrackCoverage[0].glyphs),
+          {"sarince.cross": "sarince.cross_high", "sarince.swash": "sarince.high"})
+
+
+low_forms = real(gsub[33].SubTable[0]).mapping
+hook_rule(" ".join(sorted({low_forms[g] for g in low.InputCoverage[0].glyphs})),
+          {"sarince.high": "sarince"})
+
+
+def add_hook(group, bases, reach, high=False):
+    # Only lengthen the straight entry stroke. The crossed hook also
+    # has a returning tail to the left of the origin, below the baseline.
+    mapping = {}
+    for source in ("sarince", "sarince.cross", "sarince.swash"):
+        shape = source
+        if high:
+            shape = "sarince.cross_high" if source == "sarince.cross" else "sarince.high"
+        name = shape + "." + group
+        if name not in mapping.values():
+            transform(name, shape, lambda x, y: (
+                x - (reach if x <= 65 and y >= -10 else 0),
+                y + (128 if high else 0),
+            ))
+        mapping[source] = name
+    if "LAMBE" not in bases.split():
+        mapping["sarince.high"] = mapping["sarince"]
+    hook_rule(bases, mapping)
+
+
+add_hook("bow", "TINCO ANDO THUULE ANTO NUUMEN OORE EXTTHUULE EXTANTO", 570)
+add_hook("bar", "PARMA UMBAR FORMEN AMPA MALTA VALA EXTFORMEN EXTAMPA SHORTCARR", 360)
+add_hook("stem", "HARMA HWESTA ANCA UNQUE NOLDO NWALME ANNA VILYA", 255)
+add_hook("short", "LAMBE HYARMEN YANTA", 170)
+hook_rule("HYARMEN YANTA", {"sarince.high": "sarince.short"})
+add_hook("highStem", "CALMA ANGA CONNCARR", 200, high=True)
+add_hook("capHigh", "QUESSE UNGWE ALDA UURE", 380, high=True)
+transform("sarince.capR", "sarince.roomen", lambda x, y: (x - 160, y - 40), 851)
+# Bend the entry down to meet the rising terminal of roomen and arda.
+for bases, suffix, reach, drop in (
+    ("roomen arda roomen.conl arda.conl", "r", 430, 580),
+    ("ROOMEN ARDA", "capR", 580, 610),
+):
+    crossed = copy.deepcopy(font["glyf"]["sarince.cross"])
+    assert crossed.endPtsOfContours == [29, 114]
+    for i in (30, 31, 32, *range(102, 115)):
+        x, y = crossed.coordinates[i]
+        t = min(1, (460 - x) / 460)
+        crossed.coordinates[i] = (round(x - reach * t), round(y - drop * t * t))
+    name = "sarince.cross." + suffix
+    install(name, crossed, "sarince.cross")
+    plain = "sarince.capR" if suffix == "capR" else "sarince.roomen"
+    hook_rule(bases, {"sarince": plain, "sarince.cross": name,
+                      "sarince.high": plain, "sarince.swash": plain})
+transform("sarince.liftedL", "sarince.high", lambda x, y: (x - (330 if x <= 50 else 0), y + 60))
+hook_rule("LAMBE", {"sarince.high": "sarince.liftedL"})
 hooks.SubTableCount = len(hooks.SubTable)
 font["GSUB"].table.LookupList.LookupCount = len(gsub)
 

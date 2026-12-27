@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Telcontar · Type specimen</title>
+<style>
+  @font-face { font-family: Tecendil; src: url(TengwarTelcontar-Book-4.woff2) }
+  @font-face { font-family: Original; src: url(TengwarTelcontar-Book.ttf) }
+  body { margin: 2rem auto; padding: 0 1rem; max-width: 95rem; color: #252720; background: #fffcf5; font: 15px system-ui }
+  h1 { font: 2.6rem Georgia, serif; margin: 0 0 1rem }
+  label { display: inline-block; margin: 0 1rem .75rem 0 }
+  select, input { font: inherit; vertical-align: middle }
+  section { overflow: auto; max-height: 75vh; border-block: 1px solid #a19a86 }
+  table { border-spacing: 0; width: 100%; white-space: nowrap }
+  th { padding: .8rem; background: #f1eddf; font-size: .85rem; position: sticky; top: 0; z-index: 1 }
+  th:first-child { left: 0; text-align: left; z-index: 2 }
+  thead th:first-child { z-index: 3 }
+  tbody th { top: auto; font-weight: normal }
+  td { text-align: center; font: var(--size, 44px)/2 var(--face, Tecendil); padding: .15em .32em }
+  tbody td, tbody th { border-top: 1px solid #e5decc }
+  tbody tr:hover > * { background: #e2efeb }
+  small { display: block; color: #756648; margin-top: .25rem }
+</style>
+<h1>Tengwar Telcontar</h1>
+<label>Font <select id="face"><option value="Tecendil">Tecendil · Book 4</option><option>Original</option></select></label>
+<label>Forms <select id="forms"><option>Both</option><option>Ordinary</option><option>Decorated</option></select></label>
+<label>Size <input type="range" id="size" min="28" max="96" value="44"></label>
+<label>Filter <input type="search" id="filter" placeholder="Name or code point"></label>
+<section>
+<table>
+  <thead><tr><th scope="col">Letter</th></tr></thead>
+  <tbody></tbody>
+</table>
+</section>
+<p>Each cell contains selectable text. Hover over a sample for its code points. The original font provides a baseline for comparison.</p>
+<script>
+  const names = `Tinco Parma Calma Quesse Ando Umbar Anga Ungwe
+    Thúle Formen Harma Hwesta Anto Ampa Anca Unque
+    Númen Malta Noldo Nwalme Óre Vala Anna Vilya
+    Ext-Tinco Ext-Parma Ext-Calma Ext-Quesse Ext-Ando Ext-Umbar Ext-Anga Ext-Ungwe
+    Rómen Arda Lambe Alda Silme Silme-nuq Esse Esse-nuq
+    Hyarmen Hwesta-sin Yanta Úre Long-carrier Halla Short-carrier Extended-telco
+    Mirrored-osse Stemless-vala Osse - Connecting-carrier - Open-anna Pre-Feanorean-qu
+    - Wh-tengwa Mh-tengwa Beleriandic-mh Angwh-tengwa Vaiya`.split(/\s+/);
+  const columns = {
+    Base: '', Hook: '\ue058', Loop: '\ue058\ufe00', Lifted: '\ue058\ufe01',
+    Swash: '\ue058\ufe02', Below: '\ue04b\ufe00', Double: '\ue04b\ufe00\ue051',
+    'A + dot': '\ue040\ue045', 'Bar + A': '\ue050\ue040', 'O + bar': '\ue04a\ue051',
+    'I + loop': '\ue044\ue058\ufe00', '+ Tinco': '\ue000', '+ Lambe': '\ue022'
+  };
+  const get = id => document.getElementById(id);
+  for (const title of Object.keys(columns)) {
+    const th = document.createElement('th');
+    th.textContent = title;
+    document.querySelector('thead tr').append(th);
+  }
+  function row(name, decorated, samples) {
+    const tr = document.querySelector('tbody').insertRow();
+    const th = document.createElement('th');
+    th.scope = 'row';
+    th.textContent = name;
+    tr.append(th);
+    tr.dataset.form = decorated;
+    const small = document.createElement('small');
+    small.textContent = hex(samples[0][0]) + (decorated === 2 ? ' · decorated' : '');
+    th.append(small);
+    if (!decorated) {
+      const cell = tr.insertCell();
+      cell.colSpan = Object.keys(columns).length;
+      cell.textContent = samples.join('  ');
+      cell.title = samples.map(s => Array.from(s, hex).join(' ')).join(' · ');
+      return;
+    }
+    for (const text of samples) {
+      const cell = tr.insertCell();
+      cell.textContent = text;
+      cell.title = Array.from(text, hex).join(' ');
+    }
+  }
+  function hex(c) { return 'U+' + c.codePointAt(0).toString(16).toUpperCase() }
+  names.forEach((name,i) => {
+    if (name === '-') return;
+    for (const form of [1,2]) {
+      const base = String.fromCharCode(0xe000 + i + (form === 2 ? 128 : 0));
+      row(name, form, Object.values(columns).map(s => base + s));
+    }
+  });
+  row('Punctuation', 0, ['\ue066','\ue066\ufe00','\ue065','\ue06c','\ue068','\ue069','\ue069\ufe00']);
+  row('Numerals', 0, Array.from({length:13}, (_,i) => String.fromCharCode(0xe070+i) + '\ue044'));
+  const normalize = s => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  function refresh() {
+    document.body.style.setProperty('--size', get('size').value + 'px');
+    document.body.style.setProperty('--face', get('face').value);
+    const form = get('forms').selectedIndex;
+    for (const tr of document.querySelectorAll('tbody tr')) {
+      tr.hidden = (form && +tr.dataset.form && form !== +tr.dataset.form) ||
+        !normalize(tr.cells[0].textContent).includes(normalize(get('filter').value));
+    }
+  }
+  document.addEventListener('input', refresh);
+  refresh();
+</script>
+</html>
