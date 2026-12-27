@@ -2,7 +2,7 @@
 """Build the version of Tengwar Telcontar that tecendil.com uses.
 
 Reads TengwarTelcontar-Book.ttf, the unmodified font, and writes
-TengwarTelcontar-Book-2.ttf and TengwarTelcontar-Book-2.woff2.
+TengwarTelcontar-Book-3.ttf and TengwarTelcontar-Book-3.woff2.
 
 Usage: uv run --with fonttools==4.69.1 --with brotli python build.py [output directory]
 
@@ -12,14 +12,17 @@ This script adds:
 - GPOS: an anchor above each numeral
 - GSUB: the substitution of a mark above by its attachable form after a numeral
 
+The script also adds contextual s-hooks for decorated Tengwar (issue #113).
+
 The output does not depend on the date of the build. When the font changes,
-change its number (Book-2, Book-3...): browsers cache the fonts.
+change its number (Book-3, Book-3...): browsers cache the fonts.
 """
 
 import copy
 import sys
 from pathlib import Path
 
+from fontTools.otlLib.builder import buildCoverage, buildLookup
 from fontTools.pens.boundsPen import BoundsPen
 from fontTools.pens.pointInsidePen import PointInsidePen
 from fontTools.ttLib import TTFont
@@ -27,8 +30,8 @@ from fontTools.ttLib.tables import otTables
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "TengwarTelcontar-Book.ttf"
-NAME = "TengwarTelcontar-Book-2"
-VERSION = "Version 0.09; modified 2026-12-27 for Tecendil: marks above numerals"
+NAME = "TengwarTelcontar-Book-3"
+VERSION = "Version 0.09; modified 2026-12-27 for Tecendil: numeral marks and decorated s-hooks"
 
 NUMERALS = [
     "tengnum" + n
@@ -132,6 +135,59 @@ order = sorted(records, key=font.getGlyphID)
 marks_above.BaseCoverage.glyphs = order
 marks_above.BaseArray.BaseRecord = [records[g] for g in order]
 marks_above.BaseArray.BaseCount = len(order)
+
+# Lowercase letters have connected alternates. Keep the decorated bases
+# intact (including their mark anchors) and extend the hook back to the ink.
+# Lookup 36 already selects sarince.high and skips intervening marks.
+hooks = gsub[36]
+template = hooks.SubTable[0]
+assert template.InputCoverage[0].glyphs == ["sarince"]
+assert hooks.LookupFlag == 8  # IgnoreMarks
+
+
+def add_hook(name, bases, source="sarince", reach=0, dy=0, dx=0):
+    glyph = copy.deepcopy(font["glyf"][source])
+    for i, (x, y) in enumerate(glyph.coordinates):
+        # Move only the straight entry stroke, leaving the bowl unchanged.
+        glyph.coordinates[i] = (x + dx - (reach if x <= 50 else 0), y + dy)
+    glyph.recalcBounds(font["glyf"])
+    font["glyf"][name] = glyph
+    font.setGlyphOrder(font["glyf"].glyphOrder)
+    font["hmtx"][name] = (font["hmtx"][source][0] + dx, glyph.xMin)
+    classes = font["GDEF"].table.GlyphClassDef.classDefs
+    classes[name] = classes[source]
+
+    substitution = otTables.SingleSubst()
+    substitution.mapping = {"sarince": name}
+    index = len(gsub)
+    gsub.append(buildLookup([substitution]))
+    # Backtrack coverage is ordered from the hook towards the base.
+    for joiner in (False, True):
+        rule = copy.deepcopy(template)
+        rule.BacktrackCoverage[0].glyphs = sorted(bases.split(), key=font.getGlyphID)
+        if joiner:
+            zwj = buildCoverage(["zwj"], font.getReverseGlyphMap())
+            rule.BacktrackCoverage.insert(0, zwj)
+            rule.BacktrackGlyphCount += 1
+        rule.SubstLookupRecord[0].LookupListIndex = index
+        hooks.SubTable.append(rule)
+
+
+add_hook("sarince.bow", "TINCO ANDO THUULE ANTO NUUMEN OORE EXTTHUULE EXTANTO", reach=570)
+add_hook(
+    "sarince.bar", "PARMA UMBAR FORMEN AMPA MALTA VALA EXTFORMEN EXTAMPA SHORTCARR",
+    reach=360,
+)
+add_hook("sarince.stem", "HARMA HWESTA ANCA UNQUE NOLDO NWALME ANNA VILYA", reach=255)
+add_hook("sarince.short", "LAMBE HYARMEN YANTA", reach=170)
+add_hook("sarince.highStem", "CALMA ANGA CONNCARR", "sarince.high", reach=200, dy=128)
+add_hook(
+    "sarince.capHigh", "QUESSE UNGWE ALDA UURE",
+    "sarince.high", reach=380, dy=128,
+)
+add_hook("sarince.capR", "ROOMEN ARDA", "sarince.roomen", dx=-160, dy=-40)
+hooks.SubTableCount = len(hooks.SubTable)
+font["GSUB"].table.LookupList.LookupCount = len(gsub)
 
 for record in font["name"].names:
     if record.nameID == 5:
