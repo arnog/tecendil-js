@@ -17,3 +17,8 @@ The localization strings are used to display the UI of Tecendil.
 
 Corrections as well as contributions of mode files for new languages or
 localization for additional languages are welcome.
+
+## Fonts
+
+The [fonts](fonts) directory has the fonts that were modified for Tecendil, with
+their sources. They have their own licenses.
