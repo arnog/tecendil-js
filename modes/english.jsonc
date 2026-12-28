@@ -47,7 +47,7 @@
     "/^(s)cho/gi": "$1kxo",
     "/(t)ech/gi": "$1ekx", // Greek tekton: craftsman
     "/(bio|geo|electro|petro|photo)chem/gi": "$1kxem",
-    "/^(a)rcha(?=ic|n)/gi": "$1rkxa", // archaic, archangel
+    "/^(a)rcha(?=n|$)/gi": "$1rkxa", // archangel, archa'ic
     "/^(an|hier|matri|mon|olig|patri)arch/gi": "$1arkx", // Greek arkhein: to rule
     "/^(back|belly|head|heart|stomach|tooth)ach(?=(?:e|es|ed|ing|y)$)/gi": "$1akx",
 
@@ -937,6 +937,7 @@
     "achilles": "akxilles",
     "arachnid": "arakxnid",
     "arachnids": "arakxnids",
+    "archaic": "arkxa'ic", // not a diphthong
     "archetypal": "arkxetypal",
     "archetype": "arkxetype",
     "archetypes": "arkxetypes",
