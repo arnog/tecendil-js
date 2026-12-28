@@ -89,6 +89,36 @@
         "š": "{harma}",
 
         //doubled consonants
-        "jj": "{yanta}[bar-below]"
+        "tt": "{tinco}[bar-below]",
+        "pp": "{parma}[bar-below]",
+        "kk": "{quesse}[bar-below]",
+        "dd": "{ando}[bar-below]",
+        "bb": "{umbar}[bar-below]",
+        "gg": "{ungwe}[bar-below]",
+        "ff": "{formen}[bar-below]",
+        "vv": "{ampa}[bar-below]",
+        "nn": "{nuumen}[bar-below]",
+        "mm": "{malta}[bar-below]",
+        "rr": "{roomen}[bar-below]",
+        "ll": "{lambe}[bar-inside]",
+        "ss": "{silme}[bar-below]",
+        "zz": "{esse}[bar-below]",
+        "hh": "{hyarmen}[bar-below]",
+        "jj": "{yanta}[bar-below]",
+        "cc": "{tinco}[bar-below][right-hook-below]",
+        "đđ": "{anga}[bar-below]",
+        "čč": "{calma}[bar-below]",
+        "ćć": "{calma}[bar-below][left-hook-below]",
+        "žž": "{anca}[bar-below]",
+        "šš": "{harma}[bar-below]",
+
+        //doubled 'dž': both tengwar of the digraph are marked
+        "dždž": "{ando}[bar-below]{anca}[bar-below]",
+
+        //a consonant followed by a digraph that starts with the same letter
+        //is not a doubled consonant
+        "ddž": "{ando}{ando}{anca}",
+        "llj": "{lambe}{lambe}[double-dot-below]",
+        "nnj": "{nuumen}{nuumen}[double-dot-below]"
     }
 }
