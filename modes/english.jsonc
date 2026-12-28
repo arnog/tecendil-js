@@ -28,24 +28,24 @@
     "ŭ": "w",
     "s**": "ß",
     "s*": "ç",
-    // Special "kx" combination for extended-quesse
-    "archi": "arkxi", // Greek archeion: official building, official documents
-    "archeo": "arkxeo", // Greek archaios: ancien
-    "archaeo": "arkxeo", // Greek archaios: ancien
-    "alchem": "alkxem", // Arabic al-kīmiyāʼ: art of transmuting metals
-    "charac": "kxarac", // Greek charasein: to scratch, engrave
-    "/^chem/": "kxem", // chemical, chemistry, chemists
-    "chol": "kxol", // Greek, various (melancholy, psychologist...)
-    "/^chl/": "kxl", // "chlore", "chlorophyl"
-    "chron": "kxron", // Greek chronos: time
-    "chrom": "kxrom", // chrome, chromium, chromosone
-    "/^christ/": "kxrist", // Greek christos: anointed
-    "/^Christ/": "{EXTENDED-QUESSE}rist", // Greek christos: anointed
-    "mech": "mekx", // Greek mēchanē: machine
-    "psych": "psykx", // Greek, mind
-    "sche": "skxe", // Greek skhema: appearance
-    "/^scho/": "skxo",
-    "tech": "tekx", // Greek tekton: craftsman
+    // Special "kx" combination for extended-quesse.
+    // The rules ignore case, and keep the first letter of the word ("$1"):
+    // it determines whether the first tengwa is a capital. For the same reason,
+    // an initial <ch> is replaced with "ckx", which has a rule in `map`.
+    "/^(c)h(?=arac|em|l|ol|rist|rom|ron)/gi": "$1kx",
+    "/(a)rchi/gi": "$1rkxi", // Greek archeion: official building, official documents
+    "/(a)rcheo/gi": "$1rkxeo", // Greek archaios: ancien
+    "/(a)rchaeo/gi": "$1rkxeo", // Greek archaios: ancien
+    "/(a)lchem/gi": "$1lkxem", // Arabic al-kīmiyāʼ: art of transmuting metals
+    "/charac/gi": "kxarac", // Greek charasein: to scratch, engrave
+    "/chol/gi": "kxol", // Greek, various (melancholy, psychologist...)
+    "/chron/gi": "kxron", // Greek chronos: time
+    "/chrom/gi": "kxrom", // chrome, chromium, chromosone
+    "/(m)ech/gi": "$1ekx", // Greek mēchanē: machine
+    "/(p)sych/gi": "$1sykx", // Greek, mind
+    "/(s)che/gi": "$1kxe", // Greek skhema: appearance
+    "/^(s)cho/gi": "$1kxo",
+    "/(t)ech/gi": "$1ekx", // Greek tekton: craftsman
     "/(bio|geo|electro|petro|photo)chem/gi": "$1kxem",
     "/^(a)rcha(?=ic|n)/gi": "$1rkxa", // archaic, archangel
     "/^(an|hier|matri|mon|olig|patri)arch/gi": "$1arkx", // Greek arkhein: to rule
@@ -270,6 +270,7 @@
     // Special double-character sequences
     "ch": "{calma}", // "march"
     "kx": "{extended-quesse}",
+    "^ckx": "{extended-quesse}", // Initial <ch>, see `preprocess`
     "ck": "[bar-below]{quesse}", // "check"
     "th": "{thuule}",
     "dh": "{anto}",
@@ -326,6 +327,7 @@
 
     // Nasalization mark
     "nc": "[tilde-above]{quesse}",
+    "nkx": "[tilde-above]{extended-quesse}", // "synchronize", "melancholy"
     "nk": "[tilde-above]{quesse}",
     "mc": "[tilde-above]{quesse}",
     "nd": "[tilde-above]{ando}",
