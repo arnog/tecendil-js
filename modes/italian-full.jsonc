@@ -283,7 +283,7 @@
     "nciui": "{calma}[bar-above]{uure}[double-dot-above]",
 
     "ncai": "{quesse}[bar-above]{osse}[double-dot-above]",
-    "ncau": " {quesse}[bar-above]{osse}[over-twist]",
+    "ncau": "{quesse}[bar-above]{osse}[over-twist]",
     "ncae": "{quesse}[bar-above]{osse}[yanta-above]",
     "nciai": "{calma}[bar-above]{osse}[double-dot-above]",
     "ncei": "{calma}[bar-above]{yanta}[double-dot-above]",
