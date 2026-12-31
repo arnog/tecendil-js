@@ -2,21 +2,22 @@
 """Build the version of Tengwar Telcontar that tecendil.com uses.
 
 Reads TengwarTelcontar-Book.ttf, the unmodified font, and writes
-TengwarTelcontar-Book-4.ttf and TengwarTelcontar-Book-4.woff2.
+TengwarTelcontar-Book-5.ttf and TengwarTelcontar-Book-5.woff2.
 
 Usage: uv run --with fonttools==4.69.1 --with brotli python build.py [output directory]
 
-The unmodified font has no attachment point for the marks above the numerals,
-so a renderer draws a dotted circle after each digit of a decimal number.
+The unmodified font does not attach marks to the numerals, except the ring
+below: a renderer draws a dotted circle after a digit that has another mark.
 This script adds:
-- GPOS: an anchor above each numeral
-- GSUB: the substitution of a mark above by its attachable form after a numeral
+- GPOS: anchors for the marks above and below each numeral
+- GSUB: the substitution of a mark by its attachable form after a numeral
+- a ring above (U+030A) for the numerals
 
 The script also adds decorated connections, s-hooks (issue #113),
 a right hook below, and punctuation variants.
 
 The output does not depend on the date of the build. When the font changes,
-change its number (Book-4, Book-5...): browsers cache the fonts.
+change its number (Book-5, Book-6...): browsers cache the fonts.
 """
 
 import copy
@@ -32,8 +33,8 @@ from fontTools.ttLib.tables import otTables
 
 HERE = Path(__file__).resolve().parent
 SOURCE = HERE / "TengwarTelcontar-Book.ttf"
-NAME = "TengwarTelcontar-Book-4"
-VERSION = "Version 0.09; modified 2026-12-27 for Tecendil: numeral marks, joins, hooks and punctuation"
+NAME = "TengwarTelcontar-Book-5"
+VERSION = "Version 0.10; modified 2026-12-30 for Tecendil: numeral marks, joins, hooks and punctuation"
 
 NUMERALS = [
     "tengnum" + n
@@ -47,6 +48,10 @@ MARKS_ABOVE = (
     "overbar wtehta engytehta revetehta yantatehta invatehta"
 ).split()
 
+MARKS_BELOW = (
+    "downatehta downytehta downitehta downetehta downotehta downutehta underbar"
+).split()
+
 # Height of the anchors, above the bows or above the ascending stems
 BOW_Y = 1011
 STEM_Y = 1830
@@ -54,6 +59,9 @@ STEM_Y = 1830
 # Indices in the lookup lists of the unmodified font
 MARK_FORMS_LOOKUP = 4
 MARKS_ABOVE_LOOKUP = 1
+MARKS_BELOW_LOOKUP = 7
+RING_LOOKUP = 8
+STACK_BELOW_LOOKUP = 15
 
 font = TTFont(SOURCE, recalcTimestamp=False)
 glyphs = font.getGlyphSet()
@@ -101,10 +109,10 @@ assert marks_above.ClassCount == 1
 assert "itehta.norm" in marks_above.MarkCoverage.glyphs
 
 # After a numeral, use the attachable form of a mark. The coverage of
-# marks_above is not suitable to select the marks: it includes marks below, that
-# would be drawn above the numeral.
-above = {mark + ".norm" for mark in MARKS_ABOVE}
-assert above <= set(marks_above.MarkCoverage.glyphs)
+# marks_above is not suitable to select the marks: it also includes hooks and
+# carriers, that do not apply to a numeral.
+attachable = {mark + ".norm" for mark in MARKS_ABOVE + MARKS_BELOW}
+assert attachable <= set(marks_above.MarkCoverage.glyphs)
 subtables = gsub[MARK_FORMS_LOOKUP].SubTable
 originals = [real(s) for s in subtables]
 assert len(originals) == 4
@@ -117,7 +125,7 @@ for original, (expected, before) in zip(originals, contexts):
     substitution = gsub[rule.SubstLookupRecord[0].LookupListIndex].SubTable[0]
     forms = real(substitution).mapping
     rule.InputCoverage[0].glyphs = [
-        g for g in rule.InputCoverage[0].glyphs if forms[g] in above
+        g for g in rule.InputCoverage[0].glyphs if forms[g] in attachable
     ]
     subtables.append(rule)
 gsub[MARK_FORMS_LOOKUP].SubTableCount = len(subtables)
@@ -137,6 +145,42 @@ order = sorted(records, key=font.getGlyphID)
 marks_above.BaseCoverage.glyphs = order
 marks_above.BaseArray.BaseRecord = [records[g] for g in order]
 marks_above.BaseArray.BaseCount = len(order)
+
+# The numerals have an anchor below, but its lookup processes only the ring.
+# Copy the anchors to the lookup of the other marks below.
+gpos = font["GPOS"].table.LookupList.Lookup
+ring = real(gpos[RING_LOOKUP].SubTable[0])
+marks_below = real(gpos[MARKS_BELOW_LOOKUP].SubTable[0])
+assert set(ring.BaseCoverage.glyphs) == set(NUMERALS)
+records = dict(zip(marks_below.BaseCoverage.glyphs, marks_below.BaseArray.BaseRecord))
+assert not set(records) & set(NUMERALS)
+records.update(zip(ring.BaseCoverage.glyphs, copy.deepcopy(ring.BaseArray.BaseRecord)))
+order = sorted(records, key=font.getGlyphID)
+marks_below.BaseCoverage.glyphs = order
+marks_below.BaseArray.BaseRecord = [records[g] for g in order]
+marks_below.BaseArray.BaseCount = len(order)
+
+# Stack the ring and the other marks below, in the order of the text
+stacking = gpos[STACK_BELOW_LOOKUP]
+assert [
+    i for i, l in enumerate(gpos)
+    if l.LookupFlag & 16 and l.MarkFilteringSet == stacking.MarkFilteringSet
+] == [STACK_BELOW_LOOKUP]
+mark_set = font["GDEF"].table.MarkGlyphSetsDef.Coverage[stacking.MarkFilteringSet]
+assert "tengnumdot" not in mark_set.glyphs
+mark_set.glyphs = sorted(mark_set.glyphs + ["tengnumdot"], key=font.getGlyphID)
+stack = real(stacking.SubTable[0])
+records = dict(zip(stack.Mark2Coverage.glyphs, stack.Mark2Array.Mark2Record))
+assert "tengnumdot" not in records
+anchor = otTables.Anchor()
+anchor.Format = 1
+anchor.XCoordinate, anchor.YCoordinate = 0, font["glyf"]["tengnumdot"].yMin
+records["tengnumdot"] = otTables.Mark2Record()
+records["tengnumdot"].Mark2Anchor = [anchor]
+order = sorted(records, key=font.getGlyphID)
+stack.Mark2Coverage.glyphs = order
+stack.Mark2Array.Mark2Record = [records[g] for g in order]
+stack.Mark2Array.Mark2Count = len(order)
 
 # Consume selectors in ccmp before the contextual substitutions. Using
 # cmap format 14 here split the hook from its base in WebKit, so the
@@ -193,6 +237,34 @@ def inherit_anchors(source, name):
                 coverage.glyphs.append(name)
                 setattr(array, kind + "Count", len(records))
 
+
+# The ring above a numeral, for the tens digit of a base-10 number: the ring
+# below, at the height of the dot above. After a letter, U+030A stays the Latin
+# ring.
+low_ring = font["glyf"]["tengnumdot"]
+dot = font["glyf"]["itehta.norm"]
+rise = (low_ring.yMax - low_ring.yMin) - (dot.yMax - dot.yMin)
+lift = dot.yMin - low_ring.yMin
+transform("tengnumdot.above", "tengnumdot", lambda x, y: (x, y + lift))
+inherit_anchors("itehta.norm", "tengnumdot.above")
+for lookup in font["GPOS"].table.LookupList.Lookup:
+    for subtable in lookup.SubTable:
+        s = real(subtable)
+        if s.LookupType == 6 and "tengnumdot.above" in s.Mark2Coverage.glyphs:
+            index = s.Mark2Coverage.glyphs.index("tengnumdot.above")
+            for anchor in s.Mark2Array.Mark2Record[index].Mark2Anchor:
+                anchor.YCoordinate += rise  # A mark on top of the ring
+ring_form = otTables.SingleSubst()
+ring_form.mapping = {font.getBestCmap()[0x030A]: "tengnumdot.above"}
+gsub.append(buildLookup([ring_form]))
+rule = copy.deepcopy(originals[0])
+rule.BacktrackCoverage[0].glyphs = sorted(
+    {*NUMERALS, *attachable, "tengnumdot"}, key=font.getGlyphID
+)
+rule.InputCoverage[0].glyphs = list(ring_form.mapping)
+rule.SubstLookupRecord[0].LookupListIndex = len(gsub) - 1
+gsub[MARK_FORMS_LOOKUP].SubTable.append(rule)
+gsub[MARK_FORMS_LOOKUP].SubTableCount += 1
 
 # Mirror the left hook around its optical centre. Use the curl's anchors
 # so a preceding doubling bar pushes the hook down in Croatian and Slovenian.

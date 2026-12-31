@@ -12,7 +12,7 @@ under the terms of the GNU General Public License, see
 [freetengwar.sourceforge.net](http://freetengwar.sourceforge.net/).
 
 - `TengwarTelcontar-Book.ttf` is the unmodified font.
-- `TengwarTelcontar-Book-4.ttf` and `TengwarTelcontar-Book-4.woff2` are the
+- `TengwarTelcontar-Book-5.ttf` and `TengwarTelcontar-Book-5.woff2` are the
   modified font. Tecendil uses the WOFF2 file.
 - `build.py` makes the modified font from the unmodified font.
 
@@ -25,7 +25,11 @@ U+E080 U+E058 (“Ts”) now joins at the baseline. U+E082 U+E058 joins at
 the top of the stem. As with lowercase letters, intervening vowel marks
 do not break the join.
 
-Book 4 connects nine decorated letters to the same following lowercase
+Change of 2026-12-30: the marks below the numerals are attached to them also,
+such as the dot that indicates a base-12 number.
+U+030A after a numeral is a ring above, for the tens digit of a base-10 number.
+
+The modified font connects nine decorated letters to the same following lowercase
 letters as their ordinary forms. Open [the specimen](telcontar/specimen.html)
 locally to compare the generated WOFF2 with the original TTF.
 
@@ -54,3 +58,16 @@ uv run --with fonttools==4.69.1 --with brotli python build.py
 
 With HarfBuzz (`hb-shape`) on PATH, run `test_hooks.py` in the same Python
 environment to check the joins in the generated TTF.
+
+## Tengwar Artano
+
+By Shankar Sivarajan, based on glyphs from Tengwar Annatar Italic, by Johan
+Winge. The original project is at
+[github.com/shankarsivarajan/TengwarArtano](https://github.com/shankarsivarajan/TengwarArtano).
+
+- `TengwarArtano.woff2` is the unmodified font.
+- `TengwarArtano-2.woff2` is the modified font. Tecendil uses this file.
+- `build.py` makes the modified font from the unmodified font.
+
+Change of 2026-12-30: added a ring above (U+030A), for the tens digit of a
+base-10 number.
